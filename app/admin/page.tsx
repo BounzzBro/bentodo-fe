@@ -686,6 +686,11 @@ export default function AdminDashboardPage() {
             bottom: 0;
             z-index: 60;
             width: 240px !important;
+            min-height: 0 !important;
+            height: auto !important;
+            max-height: 100dvh !important;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
             transform: translateX(-100%);
             transition: transform 0.22s ease;
             box-shadow: 0 18px 44px rgba(0, 0, 0, 0.18);
@@ -770,7 +775,9 @@ export default function AdminDashboardPage() {
         className={`admin-sidebar${mobileNavOpen ? " is-open" : ""}`}
         style={{
           width: "220px",
-          minHeight: "100vh",
+          height: "100vh",
+          maxHeight: "100dvh",
+          overflowY: "auto",
           backgroundColor: COLOR.surface,
           borderRight: `1px solid ${COLOR.borderSoft}`,
           display: "flex",
@@ -879,7 +886,7 @@ export default function AdminDashboardPage() {
         <div style={{ flex: 1 }} />
 
         {/* Sign Out */}
-        <div style={{ padding: "22px 16px", borderTop: `1px solid ${COLOR.borderSoft}` }}>
+        <div style={{ padding: "22px 16px calc(24px + env(safe-area-inset-bottom, 0px))", borderTop: `1px solid ${COLOR.borderSoft}`, flexShrink: 0 }}>
           <button
             id="admin-sign-out"
             onClick={() => {

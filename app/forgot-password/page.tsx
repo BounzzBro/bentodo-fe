@@ -207,7 +207,7 @@ export default function ForgotPasswordPage() {
                 verify that you own this account. If you don&apos;t get the email,
                 please contact{" "}
                 <span style={{ color: "#111827", fontWeight: 500 }}>
-                  support@bentodo.com
+                  ease.tech.team@gmail.com
                 </span>
               </p>
 

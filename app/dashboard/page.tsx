@@ -1641,6 +1641,11 @@ export default function DashboardPage() {
             bottom: 0;
             z-index: 60;
             width: 240px !important;
+            min-height: 0 !important;
+            height: auto !important;
+            max-height: 100dvh !important;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
             transform: translateX(-100%);
             transition: transform 0.22s ease;
             box-shadow: 0 18px 44px rgba(0, 0, 0, 0.18);
@@ -1822,7 +1827,9 @@ export default function DashboardPage() {
         className={`dash-sidebar${mobileNavOpen ? " is-open" : ""}`}
         style={{
           width: "210px",
-          minHeight: "100vh",
+          height: "100vh",
+          maxHeight: "100dvh",
+          overflowY: "auto",
           backgroundColor: COLOR.surface,
           borderRight: `1px solid ${COLOR.borderSoft}`,
           display: "flex",
@@ -1928,7 +1935,7 @@ export default function DashboardPage() {
         <div style={{ flex: 1 }} />
 
         {/* Sign Out */}
-        <div style={{ padding: "22px 24px", borderTop: `1px solid ${COLOR.borderSoft}` }}>
+        <div style={{ padding: "22px 24px calc(24px + env(safe-area-inset-bottom, 0px))", borderTop: `1px solid ${COLOR.borderSoft}`, flexShrink: 0 }}>
           <button
             onClick={() => {
               setMobileNavOpen(false);
