@@ -324,6 +324,21 @@ const PlusCircleIcon = () => (
   </svg>
 );
 
+const MenuIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="3" y1="6" x2="21" y2="6" />
+    <line x1="3" y1="12" x2="21" y2="12" />
+    <line x1="3" y1="18" x2="21" y2="18" />
+  </svg>
+);
+
+const CloseIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
 
 // ─── Stat Card Badge ──────────────────────────────────────────────────────────
 
@@ -733,9 +748,7 @@ const mapEnergyToLevel = (energyWeight: EnergyWeight): PriorityLevel => {
 
 const safeParseDate = (value: string | null | undefined): Date | null => {
   if (!value) return null;
-  // Backend returns time in UTC+7 but appends "Z". We replace it with "+07:00" to parse correctly.
-  const safeValue = value.endsWith("Z") ? value.slice(0, -1) + "+07:00" : value;
-  const date = new Date(safeValue);
+  const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
@@ -918,6 +931,7 @@ export default function DashboardPage() {
   const [calendarRef, setCalendarRef] = useState(() => new Date());
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [isAddTaskModalOpen, setIsAddTaskModalOpen] = useState(false);
   const [addTaskTitle, setAddTaskTitle] = useState("");
@@ -936,6 +950,7 @@ export default function DashboardPage() {
   const [deleteTemplateId, setDeleteTemplateId] = useState<number | null>(null);
 
   const [openTaskMenuId, setOpenTaskMenuId] = useState<string | null>(null);
+  const [taskMenuAnchor, setTaskMenuAnchor] = useState<{ top: number; left: number } | null>(null);
 
   const [addTaskSubtasks, setAddTaskSubtasks] = useState<{ text: string; done: boolean }[]>([]);
   const [newSubtaskText, setNewSubtaskText] = useState("");
@@ -962,6 +977,46 @@ export default function DashboardPage() {
     window.addEventListener("click", closeSort);
     return () => window.removeEventListener("click", closeSort);
   }, [taskSortOpen]);
+
+  useEffect(() => {
+    if (!openTaskMenuId) return;
+    const closeTaskMenu = () => {
+      setOpenTaskMenuId(null);
+      setTaskMenuAnchor(null);
+    };
+    window.addEventListener("click", closeTaskMenu);
+    window.addEventListener("scroll", closeTaskMenu, true);
+    window.addEventListener("resize", closeTaskMenu);
+    return () => {
+      window.removeEventListener("click", closeTaskMenu);
+      window.removeEventListener("scroll", closeTaskMenu, true);
+      window.removeEventListener("resize", closeTaskMenu);
+    };
+  }, [openTaskMenuId]);
+
+  const toggleTaskActionMenu = (taskId: string | undefined, buttonEl: HTMLButtonElement, menuHeight = 168) => {
+    if (!taskId) return;
+    if (openTaskMenuId === taskId) {
+      setOpenTaskMenuId(null);
+      setTaskMenuAnchor(null);
+      return;
+    }
+
+    const rect = buttonEl.getBoundingClientRect();
+    const menuWidth = 152;
+    const left = Math.min(
+      Math.max(12, rect.right - menuWidth),
+      Math.max(12, window.innerWidth - menuWidth - 12),
+    );
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const top =
+      spaceBelow < menuHeight && rect.top - 6 - menuHeight >= 12
+        ? rect.top - 6 - menuHeight
+        : rect.bottom + 6;
+
+    setOpenTaskMenuId(taskId);
+    setTaskMenuAnchor({ top, left });
+  };
 
   useEffect(() => {
     const syncCurrentTime = () => setCurrentTime(Date.now());
@@ -1012,7 +1067,7 @@ export default function DashboardPage() {
         isCritical: overviewResult.data.metrics.energy.is_critical_energy,
       });
 
-      if (overviewResult.data.priority_tasks.hidden_message) {
+      if (!silent && overviewResult.data.priority_tasks.hidden_message) {
         setNotice(overviewResult.data.priority_tasks.hidden_message);
       }
     } catch (error) {
@@ -1029,7 +1084,23 @@ export default function DashboardPage() {
       void loadDashboardData();
     }, 0);
 
-    return () => window.clearTimeout(timer);
+    const refreshInterval = window.setInterval(() => {
+      void loadDashboardData(true);
+    }, 30000);
+
+    const handleVisibilityRefresh = () => {
+      if (!document.hidden) {
+        void loadDashboardData(true);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityRefresh);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(refreshInterval);
+      document.removeEventListener("visibilitychange", handleVisibilityRefresh);
+    };
   }, [loadDashboardData]);
 
   useEffect(() => {
@@ -1493,12 +1564,262 @@ export default function DashboardPage() {
           from { opacity: 0; transform: translateY(10px) scale(0.95); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
+        .dash-mobile-menu-btn,
+        .dash-sidebar-close,
+        .dash-sidebar-backdrop {
+          display: none;
+        }
+        .dash-table-scroll {
+          width: 100%;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+        .dash-task-table-wrap {
+          overflow: visible;
+        }
+        .dash-stats-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: clamp(16px, 2vw, 32px);
+          margin-bottom: 32px;
+        }
+        .dash-bento-grid {
+          display: grid;
+          grid-template-columns: minmax(340px, 1.2fr) minmax(0, 2.6fr);
+          grid-template-rows: auto auto;
+          gap: clamp(22px, 2.6vw, 40px);
+          width: 100%;
+          margin-bottom: 32px;
+          align-items: stretch;
+        }
+        .dash-chart-card {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+          min-height: 386px;
+        }
+        .dash-focus-summary-grid {
+          display: grid;
+          grid-template-columns: 1.1fr repeat(4, minmax(150px, 1fr));
+          gap: 18px;
+          align-items: center;
+        }
+        .dash-template-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: clamp(28px, 3vw, 44px);
+          align-items: stretch;
+        }
+        .dash-task-detail-grid {
+          display: grid;
+          grid-template-columns: 1fr 280px;
+          min-height: 500px;
+        }
+        .dash-task-detail-right {
+          border-left: 1px solid #e5e7eb;
+          padding: 32px 24px;
+        }
+        .dash-template-info-col {
+          width: 300px;
+          flex-shrink: 0;
+        }
+        @media (max-width: 1023px) {
+          .dash-mobile-menu-btn,
+          .dash-sidebar-close {
+            display: inline-flex;
+          }
+          .dash-sidebar-backdrop {
+            display: block;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.42);
+            z-index: 55;
+          }
+          .dash-sidebar {
+            position: fixed !important;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            z-index: 60;
+            width: 240px !important;
+            transform: translateX(-100%);
+            transition: transform 0.22s ease;
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.18);
+          }
+          .dash-sidebar.is-open {
+            transform: translateX(0);
+          }
+          .dash-stats-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 24px;
+          }
+          .dash-bento-grid {
+            grid-template-columns: 1fr;
+            grid-template-rows: auto;
+            gap: 18px;
+            margin-bottom: 24px;
+          }
+          .dash-priority-card,
+          .dash-calendar-card,
+          .dash-chart-card {
+            grid-column: auto !important;
+            grid-row: auto !important;
+          }
+          .dash-chart-card {
+            min-height: 320px;
+          }
+          .dash-focus-summary-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+          }
+          .dash-focus-summary-intro {
+            grid-column: 1 / -1;
+          }
+          .dash-template-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+          }
+          .dash-task-detail-grid {
+            grid-template-columns: 1fr;
+            min-height: auto;
+          }
+          .dash-task-detail-right {
+            border-left: none;
+            border-top: 1px solid #e5e7eb;
+            padding: 24px 20px;
+          }
+          .dash-table-min {
+            min-width: 680px;
+          }
+          .dash-task-table-wrap {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+          }
+        }
+        @media (max-width: 767px) {
+          .dash-topbar {
+            height: auto !important;
+            min-height: 60px;
+            padding: 10px 16px !important;
+            flex-wrap: wrap;
+            gap: 10px;
+          }
+          .dash-topbar-left {
+            flex: 1;
+            min-width: 0;
+          }
+          .dash-topbar-right {
+            display: contents !important;
+          }
+          .dash-search-wrap {
+            order: 3;
+            width: 100%;
+          }
+          .dash-search-input {
+            width: 100% !important;
+          }
+          .dash-profile-meta {
+            display: none;
+          }
+          .dash-profile-wrap {
+            padding-left: 8px !important;
+          }
+          .dash-notif-popover {
+            width: min(320px, calc(100vw - 24px)) !important;
+            right: -46px !important;
+          }
+          .dash-content {
+            padding: 18px 16px 28px !important;
+          }
+          .dash-welcome-row {
+            flex-direction: column;
+            align-items: stretch !important;
+            gap: 14px !important;
+            margin-bottom: 22px !important;
+          }
+          .dash-welcome-title {
+            font-size: 22px !important;
+          }
+          .dash-welcome-actions {
+            width: 100%;
+            gap: 10px !important;
+          }
+          .dash-filter-bar {
+            max-width: 100%;
+            overflow-x: auto;
+          }
+          .dash-sort-popover {
+            left: 0 !important;
+            right: auto !important;
+            width: min(270px, calc(100vw - 32px)) !important;
+          }
+          .dash-primary-cta {
+            width: 100%;
+          }
+          .dash-recent-header {
+            padding: 0 16px !important;
+          }
+          .dash-template-detail-modal {
+            padding: 20px !important;
+          }
+          .dash-template-left-col {
+            min-width: 0 !important;
+            width: 100%;
+            padding: 16px !important;
+          }
+          .dash-template-info-col {
+            width: 100% !important;
+            padding: 16px !important;
+          }
+          .dash-modal-box {
+            padding: 20px !important;
+          }
+          .dash-modal-divider {
+            margin-left: -20px !important;
+            margin-right: -20px !important;
+          }
+        }
+        @media (max-width: 560px) {
+          .dash-stats-grid {
+            gap: 10px;
+          }
+          .dash-stat-card {
+            padding: 14px !important;
+            min-height: 116px !important;
+          }
+          .dash-stat-value {
+            font-size: 24px !important;
+          }
+          .dash-stat-icon {
+            width: 34px !important;
+            height: 34px !important;
+          }
+          .dash-template-grid {
+            grid-template-columns: 1fr;
+          }
+          .dash-focus-summary-grid,
+          .dash-detail-meta-grid {
+            grid-template-columns: 1fr !important;
+          }
+          .dash-task-detail-left {
+            padding: 20px 16px !important;
+          }
+        }
       `}</style>
+
+      {mobileNavOpen && (
+        <div
+          className="dash-sidebar-backdrop"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
       {/* ═══════════════════════════════════════
           SIDEBAR
       ═══════════════════════════════════════ */}
       <aside
+        className={`dash-sidebar${mobileNavOpen ? " is-open" : ""}`}
         style={{
           width: "210px",
           minHeight: "100vh",
@@ -1513,23 +1834,42 @@ export default function DashboardPage() {
         }}
       >
         {/* Logo */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "0 28px", marginBottom: "38px" }}>
-          <span
-            aria-label="Ben To Do Logo"
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "0 20px 0 28px", marginBottom: "38px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <span
+              aria-label="Ben To Do Logo"
+              style={{
+                width: "32px",
+                height: "32px",
+                display: "inline-block",
+                backgroundColor: COLOR.primary,
+                WebkitMask: `url('${LOGO_SRC}') center / contain no-repeat`,
+                mask: `url('${LOGO_SRC}') center / contain no-repeat`,
+                flexShrink: 0,
+              }}
+            />
+            <div>
+              <div style={{ fontSize: "14px", fontWeight: 700, color: COLOR.text, lineHeight: 1.1 }}>Ben To Do</div>
+              <div style={{ fontSize: "11px", color: COLOR.text, fontWeight: 400, lineHeight: 1.15 }}>Task Dashboard</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="dash-sidebar-close"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation menu"
             style={{
+              ...buttonReset,
               width: "32px",
               height: "32px",
-              display: "inline-block",
-              backgroundColor: COLOR.primary,
-              WebkitMask: `url('${LOGO_SRC}') center / contain no-repeat`,
-              mask: `url('${LOGO_SRC}') center / contain no-repeat`,
-              flexShrink: 0,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: "6px",
+              color: COLOR.mutedDark,
             }}
-          />
-          <div>
-            <div style={{ fontSize: "14px", fontWeight: 700, color: COLOR.text, lineHeight: 1.1 }}>Ben To Do</div>
-            <div style={{ fontSize: "11px", color: COLOR.text, fontWeight: 400, lineHeight: 1.15 }}>Task Dashboard</div>
-          </div>
+          >
+            <CloseIcon />
+          </button>
         </div>
 
         {/* Menu Label */}
@@ -1552,6 +1892,10 @@ export default function DashboardPage() {
                 setSelectedTemplateId(null);
                 setTemplateView("list");
                 setSelectedTaskId(null);
+                setMobileNavOpen(false);
+                if (key === "dashboard") {
+                  void loadDashboardData(true);
+                }
               }}
               style={{
                 display: "flex",
@@ -1586,7 +1930,10 @@ export default function DashboardPage() {
         {/* Sign Out */}
         <div style={{ padding: "22px 24px", borderTop: `1px solid ${COLOR.borderSoft}` }}>
           <button
-            onClick={handleSignOut}
+            onClick={() => {
+              setMobileNavOpen(false);
+              handleSignOut();
+            }}
             style={{
               display: "flex",
               alignItems: "center",
@@ -1619,6 +1966,7 @@ export default function DashboardPage() {
 
         {/* ── Top Bar ── */}
         <header
+          className="dash-topbar"
           style={{
             display: "flex",
             alignItems: "center",
@@ -1632,20 +1980,42 @@ export default function DashboardPage() {
             zIndex: 20,
           }}
         >
-          <h1 style={{ fontSize: "18px", fontWeight: 400, color: COLOR.text, margin: 0 }}>
-            {activeMenu === "dashboard" ? "Dashboard" :
-              activeMenu === "task" ? (selectedTaskId ? "Detail Task" : "Task") :
-                activeMenu === "history" ? "History Task" : "Template"}
-          </h1>
+          <div className="dash-topbar-left" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <button
+              type="button"
+              className="dash-mobile-menu-btn"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              style={{
+                ...buttonReset,
+                width: "34px",
+                height: "34px",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: "6px",
+                border: `1px solid ${COLOR.border}`,
+                color: COLOR.text,
+                flexShrink: 0,
+              }}
+            >
+              <MenuIcon />
+            </button>
+            <h1 style={{ fontSize: "18px", fontWeight: 400, color: COLOR.text, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {activeMenu === "dashboard" ? "Dashboard" :
+                activeMenu === "task" ? (selectedTaskId ? "Detail Task" : "Task") :
+                  activeMenu === "history" ? "History Task" : "Template"}
+            </h1>
+          </div>
 
           {/* Search + Notification + Profile */}
-          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+          <div className="dash-topbar-right" style={{ display: "flex", alignItems: "center", gap: "14px" }}>
             {/* Search */}
-            <div style={{ position: "relative" }}>
+            <div className="dash-search-wrap" style={{ position: "relative" }}>
               <span style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: COLOR.muted, display: "flex" }}>
                 <SearchIcon />
               </span>
               <input
+                className="dash-search-input"
                 type="text"
                 placeholder={activeMenu === "template" ? "Search template" : activeMenu === "history" ? "Search history task" : "Search task"}
                 value={activeMenu === "history" ? historySearch : searchTask}
@@ -1704,6 +2074,7 @@ export default function DashboardPage() {
               {/* Notification Pop-up */}
               {showNotifications && (
                 <div
+                  className="dash-notif-popover"
                   style={{
                     position: "absolute",
                     top: "42px",
@@ -1757,7 +2128,7 @@ export default function DashboardPage() {
             </div>
 
             {/* User Avatar + Name */}
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", paddingLeft: "12px", borderLeft: `1px solid ${COLOR.borderSoft}` }}>
+            <div className="dash-profile-wrap" style={{ display: "flex", alignItems: "center", gap: "10px", paddingLeft: "12px", borderLeft: `1px solid ${COLOR.borderSoft}` }}>
               <div
                 style={{
                   width: "38px",
@@ -1770,11 +2141,12 @@ export default function DashboardPage() {
                   fontSize: "14px",
                   fontWeight: 700,
                   color: "#ffffff",
+                  flexShrink: 0,
                 }}
               >
                 {displayName.charAt(0).toUpperCase()}
               </div>
-              <div>
+              <div className="dash-profile-meta">
                 <div style={{ fontSize: "12px", fontWeight: 700, color: COLOR.text, lineHeight: 1.15 }}>
                   {displayName}
                 </div>
@@ -1785,7 +2157,7 @@ export default function DashboardPage() {
         </header>
 
         {/* ── Scrollable Content ── */}
-        <div style={{ flex: 1, padding: "26px 32px 38px", overflowY: "auto", overflowX: "hidden" }}>
+        <div className="dash-content" style={{ flex: 1, padding: "26px 32px 38px", overflowY: "auto", overflowX: "hidden" }}>
           {notice && (
             <div
               style={{
@@ -1805,9 +2177,9 @@ export default function DashboardPage() {
 
           {/* Welcome + Time Range + Focus Timer */}
           {(activeMenu === "dashboard" || activeMenu === "history" || (activeMenu === "template" && templateView !== "success") || (activeMenu === "task" && !selectedTaskId)) && (
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", width: "100%", marginBottom: "32px", gap: "24px" }}>
+            <div className="dash-welcome-row" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", width: "100%", marginBottom: "32px", gap: "24px" }}>
               <div>
-                <h2 style={{ fontSize: "26px", fontWeight: 700, color: COLOR.text, margin: "0 0 6px", lineHeight: 1.15 }}>
+                <h2 className="dash-welcome-title" style={{ fontSize: "26px", fontWeight: 700, color: COLOR.text, margin: "0 0 6px", lineHeight: 1.15 }}>
                   Welcome, {displayName}
                 </h2>
                 <p style={{ fontSize: "12px", color: COLOR.text, margin: 0, lineHeight: 1.4 }}>
@@ -1815,9 +2187,10 @@ export default function DashboardPage() {
                 </p>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+              <div className="dash-welcome-actions" style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
                 {/* Toggle Buttons */}
                 <div
+                  className="dash-filter-bar"
                   style={{
                     display: "flex",
                     borderRadius: "3px",
@@ -1921,6 +2294,7 @@ export default function DashboardPage() {
                         </button>
                         {taskSortOpen && (
                           <div
+                            className="dash-sort-popover"
                             onClick={(event) => event.stopPropagation()}
                             style={{
                               position: "absolute",
@@ -2044,6 +2418,7 @@ export default function DashboardPage() {
                 {/* Start Focus Timer Button */}
                 {activeMenu !== "history" && (
                   <button
+                    className="dash-primary-cta"
                     onClick={() => {
                       if (activeMenu === "dashboard") {
                         handleStartFocus();
@@ -2086,55 +2461,48 @@ export default function DashboardPage() {
           {activeMenu === "dashboard" && (
             <>
               {/* ── Stats Cards ── */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-                  gap: "clamp(16px, 2vw, 32px)",
-                  marginBottom: "32px",
-                }}
-              >
+              <div className="dash-stats-grid">
                 {/* Task Completed */}
-                <div style={{ ...CARD_STYLE, width: "100%", minHeight: "136px", padding: "20px clamp(18px, 2.8vw, 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                <div className="dash-stat-card" style={{ ...CARD_STYLE, width: "100%", minHeight: "136px", padding: "20px clamp(18px, 2.8vw, 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                   <div style={{ fontSize: "14px", color: COLOR.text, fontWeight: 600, lineHeight: 1.1 }}>Task Completed</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <div style={{ width: "42px", height: "42px", borderRadius: "10px", backgroundColor: "#e0f2fe", color: "#0284c7", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <div className="dash-stat-icon" style={{ width: "42px", height: "42px", borderRadius: "10px", backgroundColor: "#e0f2fe", color: "#0284c7", display: "flex", alignItems: "center", justifyContent: "center" }}>
                       <CheckSquareIcon color="currentColor" size={24} />
                     </div>
-                    <span style={{ fontSize: "34px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>{completedCount}</span>
+                    <span className="dash-stat-value" style={{ fontSize: "34px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>{completedCount}</span>
                     <TrendBadge value={formatMetricTrend(completedMetric)} up={isTrendUp(completedMetric)} />
                   </div>
                   <div style={{ fontSize: "12px", color: COLOR.muted, lineHeight: 1 }}>{timeRangeText}</div>
                 </div>
 
                 {/* Upcoming Deadlines */}
-                <div style={{ ...CARD_STYLE, width: "100%", minHeight: "136px", padding: "20px clamp(18px, 2.8vw, 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                <div className="dash-stat-card" style={{ ...CARD_STYLE, width: "100%", minHeight: "136px", padding: "20px clamp(18px, 2.8vw, 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                   <div style={{ fontSize: "14px", color: COLOR.text, fontWeight: 600, lineHeight: 1.1 }}>Upcoming Deadlines</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <div style={{ width: "42px", height: "42px", borderRadius: "10px", backgroundColor: "#fef08a", color: "#a16207", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <div className="dash-stat-icon" style={{ width: "42px", height: "42px", borderRadius: "10px", backgroundColor: "#fef08a", color: "#a16207", display: "flex", alignItems: "center", justifyContent: "center" }}>
                       <ClockAlertIcon color="currentColor" size={24} />
                     </div>
-                    <span style={{ fontSize: "34px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>{upcomingDeadlineCount}</span>
+                    <span className="dash-stat-value" style={{ fontSize: "34px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>{upcomingDeadlineCount}</span>
                     <TrendBadge value={formatMetricTrend(upcomingMetric)} up={isTrendUp(upcomingMetric)} />
                   </div>
                   <div style={{ fontSize: "12px", color: COLOR.muted, lineHeight: 1 }}>{timeRangeText}</div>
                 </div>
 
                 {/* Overdue Task */}
-                <div style={{ ...CARD_STYLE, width: "100%", minHeight: "136px", padding: "20px clamp(18px, 2.8vw, 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                <div className="dash-stat-card" style={{ ...CARD_STYLE, width: "100%", minHeight: "136px", padding: "20px clamp(18px, 2.8vw, 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                   <div style={{ fontSize: "14px", color: COLOR.text, fontWeight: 600, lineHeight: 1.1 }}>Overdue Task</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <div style={{ width: "42px", height: "42px", borderRadius: "10px", backgroundColor: "#fee2e2", color: "#dc2626", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <div className="dash-stat-icon" style={{ width: "42px", height: "42px", borderRadius: "10px", backgroundColor: "#fee2e2", color: "#dc2626", display: "flex", alignItems: "center", justifyContent: "center" }}>
                       <AlertTriangleIcon color="currentColor" size={24} />
                     </div>
-                    <span style={{ fontSize: "34px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>{overdueCount}</span>
+                    <span className="dash-stat-value" style={{ fontSize: "34px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>{overdueCount}</span>
                     <TrendBadge value={formatMetricTrend(overdueMetric)} up={isTrendUp(overdueMetric)} />
                   </div>
                   <div style={{ fontSize: "12px", color: COLOR.muted, lineHeight: 1 }}>{timeRangeText}</div>
                 </div>
 
                 {/* Energy */}
-                <div style={{ ...CARD_STYLE, width: "100%", minHeight: "136px", padding: "20px clamp(18px, 2.8vw, 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                <div className="dash-stat-card" style={{ ...CARD_STYLE, width: "100%", minHeight: "136px", padding: "20px clamp(18px, 2.8vw, 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                   <div style={{ fontSize: "14px", color: COLOR.text, fontWeight: 600, lineHeight: 1.1 }}>Energy</div>
 
                   <div style={{ display: "flex", alignItems: "center", gap: "16px", marginTop: "4px" }}>
@@ -2156,7 +2524,7 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Linear Progress and Label */}
-                    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 }}>
                       <div style={{ width: "100%", height: "8px", backgroundColor: "#E8E8E8", borderRadius: "999px", overflow: "hidden" }}>
                         <div style={{ width: `${energyData.percent}%`, height: "100%", backgroundColor: energyData.isCritical ? COLOR.danger : COLOR.primary, borderRadius: "999px", transition: "width 0.3s ease, background-color 0.3s ease" }} />
                       </div>
@@ -2172,19 +2540,9 @@ export default function DashboardPage() {
               </div>
 
               {/* ── Priority Task + Productivity Chart Row ── */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "minmax(340px, 1.2fr) minmax(0, 2.6fr)",
-                  gridTemplateRows: "auto auto",
-                  gap: "clamp(22px, 2.6vw, 40px)",
-                  width: "100%",
-                  marginBottom: "32px",
-                  alignItems: "stretch",
-                }}
-              >
+              <div className="dash-bento-grid">
                 {/* Priority Task Card */}
-                <div style={{ ...CARD_STYLE, width: "100%", minHeight: "230px", padding: "24px clamp(18px, 2.2vw, 32px)", boxSizing: "border-box", gridColumn: "1" }}>
+                <div className="dash-priority-card" style={{ ...CARD_STYLE, width: "100%", minHeight: "230px", padding: "24px clamp(18px, 2.2vw, 32px)", boxSizing: "border-box", gridColumn: "1" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "22px" }}>
                     <span style={{ fontSize: "16px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>Priority Task</span>
                     <span onClick={() => setActiveMenu("task")} style={{ fontSize: "12px", fontWeight: 600, color: "#3b82f6", cursor: "pointer", lineHeight: 1 }}>View all</span>
@@ -2232,7 +2590,7 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Productivity Overview Chart */}
-                <div style={{ ...CARD_STYLE, padding: "24px clamp(18px, 2vw, 32px)", gridColumn: "2", gridRow: "1 / span 2", minHeight: "386px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+                <div className="dash-chart-card" style={{ ...CARD_STYLE, padding: "24px clamp(18px, 2vw, 32px)", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "30px" }}>
                     <span style={{ fontSize: "16px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>Productivity Overview</span>
                     <div style={{ position: "relative" }}>
@@ -2316,7 +2674,7 @@ export default function DashboardPage() {
                   );
 
                   return (
-                    <div style={{ ...CARD_STYLE, width: "100%", padding: "12px 14px", minHeight: "86px", boxSizing: "border-box", gridColumn: "1" }}>
+                    <div className="dash-calendar-card" style={{ ...CARD_STYLE, width: "100%", padding: "12px 14px", minHeight: "86px", boxSizing: "border-box", gridColumn: "1" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "9px" }}>
                         <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.text }}>Calendar</span>
                         <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
@@ -2407,7 +2765,7 @@ export default function DashboardPage() {
 
               {/* ── Recent Tasks Table ── */}
               <div id="recent-tasks-section" style={{ ...CARD_STYLE, width: "100%", padding: 0, marginBottom: "32px", overflow: "hidden" }}>
-                <div style={{ height: "64px", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 30px" }}>
+                <div className="dash-recent-header" style={{ height: "64px", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 30px" }}>
                   <div>
                     <span style={{ fontSize: "16px", fontWeight: 700, color: COLOR.text, lineHeight: 1 }}>Recent Tasks</span>
                     {selectedCalendarDate && (
@@ -2431,7 +2789,8 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Table */}
-                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                <div className="dash-table-scroll">
+                <table className="dash-table-min" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
                   <colgroup>
                     <col style={{ width: "35%" }} />
                     <col style={{ width: "20%" }} />
@@ -2509,8 +2868,9 @@ export default function DashboardPage() {
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
                             {/* 3-dot menu */}
                             <button
-                              onClick={() => {
-                                setOpenTaskMenuId(openTaskMenuId === task.id ? null : (task.id ?? null));
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleTaskActionMenu(task.id, e.currentTarget, 176);
                               }}
                               style={{ ...buttonReset, color: COLOR.mutedDark, display: "flex", padding: "4px", borderRadius: "4px", transition: "background-color 0.15s" }}
                               onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "#f3f4f6"; }}
@@ -2520,21 +2880,24 @@ export default function DashboardPage() {
                             </button>
 
                             {/* Dropdown menu for 3-dot */}
-                            {openTaskMenuId === task.id && (
-                              <div style={{
-                                position: "absolute",
-                                top: "100%", right: "60px",
-                                marginTop: "4px",
-                                backgroundColor: "#ffffff",
-                                borderRadius: "8px",
-                                boxShadow: "0 4px 20px rgba(0,0,0,0.15)",
-                                border: `1px solid ${COLOR.borderSoft}`,
-                                zIndex: 100,
-                                width: "150px",
-                                display: "flex",
-                                flexDirection: "column",
-                                padding: "6px",
-                              }}>
+                            {openTaskMenuId === task.id && taskMenuAnchor && (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                style={{
+                                  position: "fixed",
+                                  top: `${taskMenuAnchor.top}px`,
+                                  left: `${taskMenuAnchor.left}px`,
+                                  backgroundColor: "#ffffff",
+                                  borderRadius: "8px",
+                                  boxShadow: "0 10px 28px rgba(0,0,0,0.16)",
+                                  border: `1px solid ${COLOR.borderSoft}`,
+                                  zIndex: 1200,
+                                  width: "152px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  padding: "6px",
+                                }}
+                              >
                                 <button onClick={() => {
                                   setEditTaskId(task.id ?? null);
                                   setAddTaskTitle(task.title);
@@ -2655,6 +3018,7 @@ export default function DashboardPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             </>
           )}
@@ -2666,7 +3030,8 @@ export default function DashboardPage() {
                 <div style={{ padding: "18px 22px", borderBottom: `1px solid ${COLOR.borderSoft}` }}>
                   <div style={{ fontSize: "13px", fontWeight: 800, color: COLOR.mutedDark, letterSpacing: "0.04em" }}>TASK HISTORY</div>
                 </div>
-                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                <div className="dash-table-scroll">
+                <table className="dash-table-min" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
                   <colgroup>
                     <col style={{ width: "64px" }} />
                     <col style={{ width: "auto" }} />
@@ -2752,6 +3117,7 @@ export default function DashboardPage() {
                     })}
                   </tbody>
                 </table>
+                </div>
                 {(historyData?.total_items ?? 0) > filteredHistoryItems.length && (
                   <div style={{ height: "48px", display: "flex", alignItems: "center", justifyContent: "center", borderTop: `1px solid ${COLOR.borderSoft}`, fontSize: "12px", fontWeight: 600, color: COLOR.mutedDark }}>
                     View More
@@ -2759,8 +3125,8 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1.1fr repeat(4, minmax(150px, 1fr))", gap: "18px", alignItems: "center" }}>
-                <div>
+              <div className="dash-focus-summary-grid">
+                <div className="dash-focus-summary-intro">
                   <div style={{ fontSize: "13px", fontWeight: 800, color: COLOR.mutedDark, letterSpacing: "0.04em", marginBottom: "8px" }}>FOCUS SUMMARY</div>
                   <p style={{ margin: 0, maxWidth: "240px", color: COLOR.mutedDark, fontSize: "12px", lineHeight: 1.5 }}>
                     Summary of your focus activity in the selected period.
@@ -2787,8 +3153,8 @@ export default function DashboardPage() {
           )}
 
           {activeMenu === "task" && !selectedTaskId && templateView === "list" && (
-            <div style={{ ...CARD_STYLE, width: "100%", padding: 0, marginBottom: "32px", overflow: "visible" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+            <div className="dash-task-table-wrap" style={{ ...CARD_STYLE, width: "100%", padding: 0, marginBottom: "32px" }}>
+              <table className="dash-table-min" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
                 <colgroup>
                   <col style={{ width: "64px" }} />
                   <col style={{ width: "auto" }} />
@@ -2866,28 +3232,32 @@ export default function DashboardPage() {
                               <EyeOutlineIcon />
                             </button>
                             {!isDoneTask && (
-                              <button onClick={() => {
-                                setOpenTaskMenuId(openTaskMenuId === task.id ? null : (task.id ?? null));
+                              <button onClick={(e) => {
+                                e.stopPropagation();
+                                toggleTaskActionMenu(task.id, e.currentTarget, 140);
                               }} style={{ width: "34px", height: "34px", borderRadius: "7px", border: `1px solid ${COLOR.border}`, backgroundColor: COLOR.surface, color: COLOR.mutedDark, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
                               >
                                 <MoreDotsIcon />
                               </button>
                             )}
-                            {!isDoneTask && openTaskMenuId === task.id && (
-                              <div style={{
-                                position: "absolute",
-                                top: "40px",
-                                right: 0,
-                                backgroundColor: "#ffffff",
-                                borderRadius: "8px",
-                                boxShadow: "0 4px 20px rgba(0,0,0,0.15)",
-                                border: `1px solid ${COLOR.borderSoft}`,
-                                zIndex: 300,
-                                width: "142px",
-                                display: "flex",
-                                flexDirection: "column",
-                                padding: "6px",
-                              }}>
+                            {!isDoneTask && openTaskMenuId === task.id && taskMenuAnchor && (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                style={{
+                                  position: "fixed",
+                                  top: `${taskMenuAnchor.top}px`,
+                                  left: `${taskMenuAnchor.left}px`,
+                                  backgroundColor: "#ffffff",
+                                  borderRadius: "8px",
+                                  boxShadow: "0 10px 28px rgba(0,0,0,0.16)",
+                                  border: `1px solid ${COLOR.borderSoft}`,
+                                  zIndex: 1200,
+                                  width: "152px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  padding: "6px",
+                                }}
+                              >
                                 <button onClick={() => {
                                   openTaskEditModal(task);
                                   setOpenTaskMenuId(null);
@@ -2974,7 +3344,7 @@ export default function DashboardPage() {
                     <span style={{ fontSize: "12px", fontWeight: 700, color: COLOR.primary }}>{visibleTemplateCards.length} template</span>
                   </div>
                   <div style={{ overflowX: "auto" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                    <table className="dash-table-min" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
                       <thead>
                         <tr style={{ backgroundColor: "#F5F5F5", borderBottom: `1px solid ${COLOR.border}` }}>
                           <th style={{ width: "72px", padding: "14px 20px", textAlign: "center", fontSize: "11px", fontWeight: 700, color: COLOR.mutedDark }}>NO</th>
@@ -3062,7 +3432,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
               ) : (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "clamp(28px, 3vw, 44px)", alignItems: "stretch" }}>
+                <div className="dash-template-grid">
                   {visibleTemplateCards
                     .map((item) => {
                       const badgeLabel = item.templateLabel ?? item.level;
@@ -3264,9 +3634,9 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Body 2 columns */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 280px", minHeight: "500px" }}>
+                <div className="dash-task-detail-grid">
                   {/* Left Column */}
-                  <div style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "24px" }}>
+                  <div className="dash-task-detail-left" style={{ padding: "32px", display: "flex", flexDirection: "column", gap: "24px" }}>
 
                     {/* Title */}
                     <div>
@@ -3325,7 +3695,7 @@ export default function DashboardPage() {
                   </div>
 
                   {/* Right Column */}
-                  <div style={{ borderLeft: "1px solid #e5e7eb", padding: "32px 24px", display: "flex", flexDirection: "column", gap: "32px" }}>
+                  <div className="dash-task-detail-right" style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
 
                     {/* Priority */}
                     <div>
@@ -3389,7 +3759,7 @@ export default function DashboardPage() {
               zIndex: 100, padding: "20px",
               animation: "dashNotifPop 0.25s ease-out forwards",
             }}>
-              <div style={{
+              <div className="dash-template-detail-modal" style={{
                 backgroundColor: "#ffffff", borderRadius: "16px",
                 width: "100%", maxWidth: "820px", padding: "32px 36px 36px",
                 position: "relative", maxHeight: "90vh", overflowY: "auto",
@@ -3436,7 +3806,7 @@ export default function DashboardPage() {
                 {/* Two Column Layout */}
                 <div style={{ display: "flex", gap: "20px", flexWrap: "wrap" }}>
                   {/* Left: Template Tasks */}
-                  <div style={{
+                  <div className="dash-template-left-col" style={{
                     flex: 1, minWidth: "320px", border: "1px solid #f0f0f0", borderRadius: "12px",
                     padding: "24px", backgroundColor: "#ffffff",
                   }}>
@@ -3512,8 +3882,8 @@ export default function DashboardPage() {
                   </div>
 
                   {/* Right: Template Information */}
-                  <div style={{
-                    width: "300px", flexShrink: 0, border: "1px solid #f0f0f0", borderRadius: "12px",
+                  <div className="dash-template-info-col" style={{
+                    border: "1px solid #f0f0f0", borderRadius: "12px",
                     padding: "24px", backgroundColor: "#ffffff",
                     display: "flex", flexDirection: "column",
                   }}>
@@ -3774,7 +4144,7 @@ export default function DashboardPage() {
               display: "flex", alignItems: "center", justifyContent: "center",
               zIndex: 100, padding: "20px"
             }}>
-              <div style={{
+              <div className="dash-modal-box" style={{
                 backgroundColor: "#ffffff", borderRadius: "8px",
                 width: "100%", maxWidth: "560px", padding: "32px",
                 position: "relative", maxHeight: "90vh", overflowY: "auto",
@@ -3800,7 +4170,7 @@ export default function DashboardPage() {
                   {isEditTaskModalOpen ? "Edit Task" : "Add Task"}
                 </h2>
 
-                <div style={{ borderTop: `1px solid ${COLOR.borderSoft}`, margin: "0 -32px 24px" }} />
+                <div className="dash-modal-divider" style={{ borderTop: `1px solid ${COLOR.borderSoft}`, margin: "0 -32px 24px" }} />
 
                 {/* Task Name */}
                 <div style={{ marginBottom: "20px" }}>
@@ -3849,19 +4219,68 @@ export default function DashboardPage() {
 
                 {/* Due Date */}
                 <div style={{ marginBottom: "20px" }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", fontWeight: 600, color: COLOR.text, marginBottom: "8px" }}>
-                    <CalendarSmIcon /> Due Date
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={addTaskDeadline}
-                    onChange={(e) => setAddTaskDeadline(e.target.value)}
-                    style={{
-                      width: "100%", height: "48px", borderRadius: "8px", border: `1px solid ${COLOR.border}`,
-                      padding: "0 16px", fontSize: "14px", color: COLOR.text, outline: "none",
-                      boxSizing: "border-box", fontFamily: "inherit"
-                    }}
-                  />
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", fontWeight: 600, color: COLOR.text }}>
+                      <CalendarSmIcon /> Due Date
+                    </label>
+                    {addTaskDeadline && (
+                      <button
+                        type="button"
+                        onClick={() => setAddTaskDeadline("")}
+                        style={{
+                          ...buttonReset,
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          color: COLOR.mutedDark,
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px" }}>
+                    <input
+                      type="date"
+                      aria-label="Due Date"
+                      value={addTaskDeadline ? addTaskDeadline.split("T")[0] : ""}
+                      onChange={(e) => {
+                        const nextDate = e.target.value;
+                        if (!nextDate) {
+                          setAddTaskDeadline("");
+                          return;
+                        }
+                        const currentTimePart = addTaskDeadline.includes("T")
+                          ? addTaskDeadline.split("T")[1].slice(0, 5)
+                          : "";
+                        setAddTaskDeadline(`${nextDate}T${currentTimePart || "23:59"}`);
+                      }}
+                      style={{
+                        width: "100%", height: "48px", borderRadius: "8px", border: `1px solid ${COLOR.border}`,
+                        padding: "0 14px", fontSize: "14px", color: COLOR.text, outline: "none",
+                        boxSizing: "border-box", fontFamily: "inherit", backgroundColor: "#ffffff"
+                      }}
+                    />
+                    <input
+                      type="time"
+                      aria-label="Due Time"
+                      value={addTaskDeadline.includes("T") ? addTaskDeadline.split("T")[1].slice(0, 5) : ""}
+                      onChange={(e) => {
+                        const nextTime = e.target.value;
+                        const currentDatePart = addTaskDeadline ? addTaskDeadline.split("T")[0] : "";
+                        if (!nextTime) {
+                          setAddTaskDeadline(currentDatePart ? `${currentDatePart}T23:59` : "");
+                          return;
+                        }
+                        const targetDate = currentDatePart || formatDateOnlyValue(new Date());
+                        setAddTaskDeadline(`${targetDate}T${nextTime}`);
+                      }}
+                      style={{
+                        width: "100%", height: "48px", borderRadius: "8px", border: `1px solid ${COLOR.border}`,
+                        padding: "0 14px", fontSize: "14px", color: COLOR.text, outline: "none",
+                        boxSizing: "border-box", fontFamily: "inherit", backgroundColor: "#ffffff"
+                      }}
+                    />
+                  </div>
                 </div>
 
                 {/* Task Level */}
@@ -3899,7 +4318,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                <div style={{ borderTop: `1px solid ${COLOR.borderSoft}`, margin: "0 -32px 24px" }} />
+                <div className="dash-modal-divider" style={{ borderTop: `1px solid ${COLOR.borderSoft}`, margin: "0 -32px 24px" }} />
 
                 {/* Submit */}
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>
@@ -3948,7 +4367,7 @@ export default function DashboardPage() {
               display: "flex", alignItems: "center", justifyContent: "center",
               zIndex: 100, padding: "20px"
             }}>
-              <div style={{
+              <div className="dash-modal-box" style={{
                 backgroundColor: "#ffffff", borderRadius: "8px",
                 width: "100%", maxWidth: "560px", padding: "32px",
                 position: "relative", maxHeight: "90vh", overflowY: "auto",
@@ -3976,9 +4395,10 @@ export default function DashboardPage() {
                         }} style={{ ...buttonReset, cursor: "pointer", display: "flex" }}>
                           <PenIcon />
                         </button>
-                        <button onClick={() => {
+                        <button onClick={(e) => {
+                          e.stopPropagation();
                           setIsDetailTaskModalOpen(false);
-                          setOpenTaskMenuId(detailTaskData.id ?? null);
+                          toggleTaskActionMenu(detailTaskData.id, e.currentTarget, 140);
                         }} style={{ ...buttonReset, cursor: "pointer", display: "flex" }}>
                           <MoreDotsIcon />
                         </button>
@@ -3992,7 +4412,7 @@ export default function DashboardPage() {
                   {detailTaskData.description || "No description provided."}
                 </p>
 
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "14px", marginBottom: "20px" }}>
+                <div className="dash-detail-meta-grid" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "14px", marginBottom: "20px" }}>
                   <div style={{ border: `1px solid ${COLOR.borderSoft}`, borderRadius: "8px", padding: "16px", minHeight: "68px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: 600, color: COLOR.mutedDark, marginBottom: "8px" }}>
                       <span style={{ fontSize: "14px", fontWeight: "bold" }}>!</span> Priority
@@ -4045,7 +4465,7 @@ export default function DashboardPage() {
                   </div>
                 )}
 
-                <div style={{ borderTop: `1px solid ${COLOR.borderSoft}`, margin: "0 -32px 24px" }} />
+                <div className="dash-modal-divider" style={{ borderTop: `1px solid ${COLOR.borderSoft}`, margin: "0 -32px 24px" }} />
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                   {detailTaskData.id && (

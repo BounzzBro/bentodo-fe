@@ -17,6 +17,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   color: #111827;
   background: #ffffff;
+  overflow-x: clip;
 }
 
 /* Ensure all inputs/buttons inherit Poppins */

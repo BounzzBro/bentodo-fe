@@ -161,6 +161,14 @@ const CloseIcon = () => (
   </svg>
 );
 
+const MenuIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="3" y1="6" x2="21" y2="6" />
+    <line x1="3" y1="12" x2="21" y2="12" />
+    <line x1="3" y1="18" x2="21" y2="18" />
+  </svg>
+);
+
 const GlobeIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="10" />
@@ -461,6 +469,7 @@ export default function AdminDashboardPage() {
   const [timeRange, setTimeRange] = useState<"Daily" | "Weekly" | "Monthly" | "Yearly">("Weekly");
   const [hoveredRow, setHoveredRow] = useState<number | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [adminName, setAdminName] = useState("Admin");
   const [dashboardData, setDashboardData] = useState<AdminDashboardData | null>(null);
   const [isLoadingData, setIsLoadingData] = useState(true);
@@ -636,12 +645,129 @@ export default function AdminDashboardPage() {
           from { opacity: 0; transform: translateY(10px) scale(0.95); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
+        .admin-mobile-menu-btn,
+        .admin-sidebar-close,
+        .admin-sidebar-backdrop {
+          display: none;
+        }
+        .admin-table-scroll {
+          width: 100%;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+        .admin-stats-grid {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 20px;
+          margin-bottom: 28px;
+        }
+        .admin-detail-info-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 14px;
+          margin-bottom: 24px;
+        }
+        @media (max-width: 1023px) {
+          .admin-mobile-menu-btn,
+          .admin-sidebar-close {
+            display: inline-flex;
+          }
+          .admin-sidebar-backdrop {
+            display: block;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.42);
+            z-index: 55;
+          }
+          .admin-sidebar {
+            position: fixed !important;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            z-index: 60;
+            width: 240px !important;
+            transform: translateX(-100%);
+            transition: transform 0.22s ease;
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.18);
+          }
+          .admin-sidebar.is-open {
+            transform: translateX(0);
+          }
+          .admin-stats-grid {
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+          }
+          .admin-table-min {
+            min-width: 680px;
+          }
+        }
+        @media (max-width: 767px) {
+          .admin-topbar {
+            height: auto !important;
+            min-height: 60px;
+            padding: 12px 16px !important;
+            gap: 10px;
+          }
+          .admin-topbar-title {
+            font-size: 16px !important;
+          }
+          .admin-profile-meta {
+            display: none;
+          }
+          .admin-notif-popover {
+            width: min(320px, calc(100vw - 24px)) !important;
+            right: -48px !important;
+          }
+          .admin-content {
+            padding: 18px 16px 28px !important;
+          }
+          .admin-overview-header {
+            flex-direction: column;
+            align-items: stretch !important;
+            gap: 12px;
+          }
+          .admin-range-toggle {
+            align-self: flex-start;
+            max-width: 100%;
+            overflow-x: auto;
+          }
+          .admin-chart-card {
+            padding: 18px 16px !important;
+          }
+          .admin-chart-header {
+            flex-direction: column;
+            gap: 10px;
+          }
+          .admin-modal-box {
+            padding: 22px 18px !important;
+          }
+        }
+        @media (max-width: 540px) {
+          .admin-stats-grid {
+            grid-template-columns: 1fr;
+          }
+          .admin-detail-info-grid {
+            grid-template-columns: 1fr;
+          }
+          .admin-delete-actions {
+            flex-direction: column-reverse;
+          }
+        }
       `}</style>
+
+      {mobileNavOpen && (
+        <div
+          className="admin-sidebar-backdrop"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
       {/* ═══════════════════════════════════════
           SIDEBAR
       ═══════════════════════════════════════ */}
       <aside
+        className={`admin-sidebar${mobileNavOpen ? " is-open" : ""}`}
         style={{
           width: "220px",
           minHeight: "100vh",
@@ -656,23 +782,42 @@ export default function AdminDashboardPage() {
         }}
       >
         {/* Logo */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "0 28px", marginBottom: "42px" }}>
-          <span
-            aria-label="Ben To Do Logo"
-            style={{
-              width: "36px",
-              height: "36px",
-              display: "inline-block",
-              backgroundColor: COLOR.primary,
-              WebkitMask: `url('${LOGO_SRC}') center / contain no-repeat`,
-              mask: `url('${LOGO_SRC}') center / contain no-repeat`,
-              flexShrink: 0,
-            }}
-          />
-          <div>
-            <div style={{ fontSize: "15px", fontWeight: 700, color: COLOR.text, lineHeight: 1.1 }}>Ben To Do</div>
-            <div style={{ fontSize: "11px", color: COLOR.muted, fontWeight: 400, lineHeight: 1.3 }}>Task Dashboard</div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "0 16px 0 28px", marginBottom: "42px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <span
+              aria-label="Ben To Do Logo"
+              style={{
+                width: "36px",
+                height: "36px",
+                display: "inline-block",
+                backgroundColor: COLOR.primary,
+                WebkitMask: `url('${LOGO_SRC}') center / contain no-repeat`,
+                mask: `url('${LOGO_SRC}') center / contain no-repeat`,
+                flexShrink: 0,
+              }}
+            />
+            <div>
+              <div style={{ fontSize: "15px", fontWeight: 700, color: COLOR.text, lineHeight: 1.1 }}>Ben To Do</div>
+              <div style={{ fontSize: "11px", color: COLOR.muted, fontWeight: 400, lineHeight: 1.3 }}>Task Dashboard</div>
+            </div>
           </div>
+          <button
+            type="button"
+            className="admin-sidebar-close"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close admin menu"
+            style={{
+              ...buttonReset,
+              width: "32px",
+              height: "32px",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: "6px",
+              color: COLOR.mutedDark,
+            }}
+          >
+            <CloseIcon />
+          </button>
         </div>
 
         {/* Menu Label */}
@@ -688,7 +833,10 @@ export default function AdminDashboardPage() {
               <button
                 key={key}
                 id={`admin-nav-${key}`}
-                onClick={() => setActiveMenu(key)}
+                onClick={() => {
+                  setActiveMenu(key);
+                  setMobileNavOpen(false);
+                }}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -734,7 +882,10 @@ export default function AdminDashboardPage() {
         <div style={{ padding: "22px 16px", borderTop: `1px solid ${COLOR.borderSoft}` }}>
           <button
             id="admin-sign-out"
-            onClick={handleSignOut}
+            onClick={() => {
+              setMobileNavOpen(false);
+              handleSignOut();
+            }}
             style={{
               display: "flex",
               alignItems: "center",
@@ -769,6 +920,7 @@ export default function AdminDashboardPage() {
 
         {/* ── Top Bar ── */}
         <header
+          className="admin-topbar"
           style={{
             display: "flex",
             alignItems: "center",
@@ -782,9 +934,30 @@ export default function AdminDashboardPage() {
             zIndex: 20,
           }}
         >
-          <h1 style={{ fontSize: "18px", fontWeight: 500, color: COLOR.text, margin: 0, letterSpacing: "-0.01em" }}>
-            {activeMenu === "dashboard" ? "Dashboard Admin" : "Template Management Admin"}
-          </h1>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+            <button
+              type="button"
+              className="admin-mobile-menu-btn"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open admin menu"
+              style={{
+                ...buttonReset,
+                width: "34px",
+                height: "34px",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: "6px",
+                border: `1px solid ${COLOR.border}`,
+                color: COLOR.text,
+                flexShrink: 0,
+              }}
+            >
+              <MenuIcon />
+            </button>
+            <h1 className="admin-topbar-title" style={{ fontSize: "18px", fontWeight: 500, color: COLOR.text, margin: 0, letterSpacing: "-0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {activeMenu === "dashboard" ? "Dashboard Admin" : "Template Management Admin"}
+            </h1>
+          </div>
 
           {/* Right side: notification + profile */}
           <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
@@ -821,6 +994,7 @@ export default function AdminDashboardPage() {
               {/* Notification Pop-up */}
               {showNotifications && (
                 <div
+                  className="admin-notif-popover"
                   style={{
                     position: "absolute",
                     top: "46px",
@@ -880,7 +1054,7 @@ export default function AdminDashboardPage() {
               >
                 {adminName.charAt(0).toUpperCase()}
               </div>
-              <div>
+              <div className="admin-profile-meta">
                 <div style={{ fontSize: "13px", fontWeight: 700, color: COLOR.text, lineHeight: 1.2 }}>{adminName}</div>
                 <div style={{ fontSize: "10px", color: COLOR.muted, lineHeight: 1.3 }}>SuperAdmin</div>
               </div>
@@ -889,7 +1063,7 @@ export default function AdminDashboardPage() {
         </header>
 
         {/* ── Scrollable Content ── */}
-        <div style={{ flex: 1, padding: "28px 36px 40px", overflowY: "auto", overflowX: "hidden", backgroundColor: "#FAFAFA" }}>
+        <div className="admin-content" style={{ flex: 1, padding: "28px 36px 40px", overflowY: "auto", overflowX: "hidden", backgroundColor: "#FAFAFA" }}>
           {pageError && (
             <div
               style={{
@@ -930,9 +1104,10 @@ export default function AdminDashboardPage() {
           {activeMenu === "dashboard" && (
             <>
               {/* Overview Header */}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "28px" }}>
+              <div className="admin-overview-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "28px" }}>
                 <h2 style={{ fontSize: "24px", fontWeight: 700, color: COLOR.text, margin: 0 }}>Overview</h2>
                 <div
+                  className="admin-range-toggle"
                   style={{
                     display: "flex",
                     borderRadius: "6px",
@@ -971,14 +1146,7 @@ export default function AdminDashboardPage() {
               </div>
 
               {/* ── Stat Cards ── */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(4, 1fr)",
-                  gap: "20px",
-                  marginBottom: "28px",
-                }}
-              >
+              <div className="admin-stats-grid">
                 {statCards.map((card, idx) => (
                   <div
                     key={idx}
@@ -1004,13 +1172,14 @@ export default function AdminDashboardPage() {
 
               {/* ── User Activity Chart ── */}
               <div
+                className="admin-chart-card"
                 style={{
                   ...CARD_STYLE,
                   padding: "24px 28px",
                   marginBottom: "28px",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px" }}>
+                <div className="admin-chart-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px" }}>
                   <div>
                     <div style={{ fontSize: "16px", fontWeight: 700, color: COLOR.text, marginBottom: "4px" }}>User Activity</div>
                     <div style={{ fontSize: "12px", color: COLOR.muted }}>Sign-ups over the selected period</div>
@@ -1109,7 +1278,8 @@ export default function AdminDashboardPage() {
                   </button>
                 </div>
 
-                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                <div className="admin-table-scroll">
+                <table className="admin-table-min" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
                   <colgroup>
                     <col style={{ width: "35%" }} />
                     <col style={{ width: "18%" }} />
@@ -1184,6 +1354,7 @@ export default function AdminDashboardPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
 
                 {/* Show More */}
                 <div style={{ display: "flex", justifyContent: "center", padding: "16px 0" }}>
@@ -1215,7 +1386,7 @@ export default function AdminDashboardPage() {
           {activeMenu === "template" && (
             <>
               {/* Overview Header */}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "28px" }}>
+              <div className="admin-overview-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "28px" }}>
                 <h2 style={{ fontSize: "24px", fontWeight: 700, color: COLOR.text, margin: 0, fontStyle: "italic" }}>Overview</h2>
                 <button
                   id="admin-create-new-template"
@@ -1255,7 +1426,8 @@ export default function AdminDashboardPage() {
 
               {/* ── Full Templates Table ── */}
               <div style={{ ...CARD_STYLE, overflow: "hidden" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                <div className="admin-table-scroll">
+                <table className="admin-table-min" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
                   <colgroup>
                     <col style={{ width: "35%" }} />
                     <col style={{ width: "18%" }} />
@@ -1331,6 +1503,7 @@ export default function AdminDashboardPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             </>
           )}
@@ -1357,6 +1530,7 @@ export default function AdminDashboardPage() {
         >
           <div
             id="admin-detail-modal"
+            className="admin-modal-box"
             style={{
               backgroundColor: COLOR.surface,
               borderRadius: "16px",
@@ -1431,12 +1605,7 @@ export default function AdminDashboardPage() {
             </div>
 
             {/* Info Grid */}
-            <div style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: "14px",
-              marginBottom: "24px",
-            }}>
+            <div className="admin-detail-info-grid">
               {[
                 { label: "Created By", value: detailTemplate.createdBy, icon: <UsersGroupIcon /> },
                 { label: "Created On", value: detailTemplate.createdAt, icon: <CalendarLineIcon /> },
@@ -1527,6 +1696,7 @@ export default function AdminDashboardPage() {
         >
           <div
             id="admin-delete-modal"
+            className="admin-modal-box"
             style={{
               backgroundColor: COLOR.surface,
               borderRadius: "16px",
@@ -1589,7 +1759,7 @@ export default function AdminDashboardPage() {
             </p>
 
             {/* Action Buttons */}
-            <div style={{ display: "flex", gap: "12px" }}>
+            <div className="admin-delete-actions" style={{ display: "flex", gap: "12px" }}>
               <button
                 id="admin-delete-cancel"
                 onClick={() => setDeleteTemplate(null)}
@@ -1682,6 +1852,7 @@ export default function AdminDashboardPage() {
         >
           <div
             id="admin-success-modal"
+            className="admin-modal-box"
             style={{
               backgroundColor: COLOR.surface,
               borderRadius: "16px",

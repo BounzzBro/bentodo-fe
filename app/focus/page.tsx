@@ -105,12 +105,23 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   return error instanceof Error ? error.message : fallback;
 };
 
-const getSessionStartTime = (dateString: string) => {
-  // Backend returns time in UTC+7 but appends "Z" as if it were UTC.
-  // We replace the "Z" with "+07:00" to parse it correctly as UTC timestamp.
-  const safeString = dateString.endsWith("Z") ? dateString.slice(0, -1) + "+07:00" : dateString;
-  const time = new Date(safeString).getTime();
-  return Number.isNaN(time) ? Date.now() : time;
+const getSessionStartTime = (dateString: string, fallbackElapsedMinutes = 0) => {
+  const parsed = new Date(dateString).getTime();
+  const expectedElapsedMs = Math.max(0, fallbackElapsedMinutes) * 60 * 1000;
+
+  if (Number.isNaN(parsed)) {
+    return Date.now() - expectedElapsedMs;
+  }
+
+  const rawElapsedSec = (Date.now() - parsed) / 1000;
+  const expectedElapsedSec = expectedElapsedMs / 1000;
+
+  // Guard against DB timezone mismatch (e.g. non-UTC Postgres timestamp parsed with Z)
+  if (rawElapsedSec < -30 || Math.abs(rawElapsedSec - expectedElapsedSec) > 120) {
+    return Date.now() - expectedElapsedMs;
+  }
+
+  return parsed;
 };
 
 
@@ -175,6 +186,7 @@ function FocusTimerPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [session, setSession] = useState<ActiveFocusSession | null>(null);
   const [energyData, setEnergyData] = useState<EnergySummary | null>(null);
+  const [isGuestMode, setIsGuestMode] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [showTaskPicker, setShowTaskPicker] = useState(false);
@@ -204,13 +216,26 @@ function FocusTimerPage() {
     return activeTasks.find((task) => task.id === selectedTaskId) ?? null;
   }, [activeTasks, selectedTaskId]);
 
-  const energyPercent = useMemo(() => {
+  const liveEnergyBarPercent = useMemo(() => {
     if (!energyData?.max_energy) return 100;
+    const liveEnergy =
+      session && !isGuestMode
+        ? Math.max(
+            0,
+            energyData.current_energy -
+              Math.min(session.session_limit_minutes, elapsedSeconds / 60),
+          )
+        : energyData.current_energy;
+
     return Math.max(
       0,
-      Math.min(100, Math.round((energyData.current_energy / energyData.max_energy) * 100)),
+      Math.min(100, (liveEnergy / energyData.max_energy) * 100),
     );
-  }, [energyData]);
+  }, [elapsedSeconds, energyData, isGuestMode, session]);
+
+  const energyPercent = useMemo(() => {
+    return Math.round(liveEnergyBarPercent);
+  }, [liveEnergyBarPercent]);
 
   const startTask = useCallback(async (taskId: string, auto = false) => {
     if (!taskId) return;
@@ -232,7 +257,10 @@ function FocusTimerPage() {
       if (activeSessionExists) {
         const active = await getActiveFocusSession();
         if (active.active_session) {
-          const startedAt = getSessionStartTime(active.active_session.started_at);
+          const startedAt = getSessionStartTime(
+            active.active_session.started_at,
+            active.active_session.elapsed_minutes,
+          );
           setSession(active.active_session);
           setSelectedTaskId(active.active_session.task_id);
           setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
@@ -279,10 +307,14 @@ function FocusTimerPage() {
         const defaultTask = [...activeList].sort((a, b) => getDeadlineTime(a) - getDeadlineTime(b))[0] ?? null;
 
         setTasks(tasksRes.data);
+        setIsGuestMode(guest);
         setEnergyData(energyRes.data);
 
         if (activeRes.active_session) {
-          const startedAt = getSessionStartTime(activeRes.active_session.started_at);
+          const startedAt = getSessionStartTime(
+            activeRes.active_session.started_at,
+            activeRes.active_session.elapsed_minutes,
+          );
           setSession(activeRes.active_session);
           setSelectedTaskId(activeRes.active_session.task_id);
           setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
@@ -318,7 +350,7 @@ function FocusTimerPage() {
   useEffect(() => {
     if (!session) return;
 
-    const startedAt = getSessionStartTime(session.started_at);
+    const startedAt = getSessionStartTime(session.started_at, session.elapsed_minutes);
     const tick = () => {
       setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
     };
@@ -430,6 +462,33 @@ function FocusTimerPage() {
           0%, 100% { transform: scale(1); opacity: 0.4; }
           50% { transform: scale(1.03); opacity: 0.8; }
         }
+        @media (max-width: 640px) {
+          .focus-header {
+            padding: 18px 16px !important;
+          }
+          .focus-section {
+            padding: 32px 16px 96px !important;
+          }
+          .focus-energy-dock {
+            left: 16px !important;
+            right: 72px !important;
+            bottom: 16px !important;
+            width: auto !important;
+          }
+          .focus-fullscreen-btn {
+            right: 16px !important;
+            bottom: 16px !important;
+          }
+          .focus-modal-overlay {
+            padding: 12px !important;
+          }
+          .focus-modal-card {
+            padding: 20px 16px !important;
+          }
+          .focus-exit-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
         .focus-grid::before {
           content: "";
           position: absolute;
@@ -463,6 +522,7 @@ function FocusTimerPage() {
 
 
       <header
+        className="focus-header"
         style={{
           position: "relative",
           zIndex: 2,
@@ -509,6 +569,7 @@ function FocusTimerPage() {
       </header>
 
       <section
+        className="focus-section"
         style={{
           position: "relative",
           zIndex: 2,
@@ -639,6 +700,7 @@ function FocusTimerPage() {
       </section>
 
       <aside
+        className="focus-energy-dock"
         style={{
           position: "fixed",
           left: "28px",
@@ -657,11 +719,12 @@ function FocusTimerPage() {
           <span style={{ color: "#DDFBE5", fontSize: "12px", fontWeight: 800 }}>{energyPercent}%</span>
         </div>
         <div style={{ height: "8px", borderRadius: "999px", backgroundColor: "rgba(255,255,255,0.18)", overflow: "hidden" }}>
-          <div style={{ width: `${energyPercent}%`, height: "100%", backgroundColor: COLOR.green, borderRadius: "999px" }} />
+          <div style={{ width: `${liveEnergyBarPercent}%`, height: "100%", backgroundColor: energyPercent < 30 ? "#EF4444" : COLOR.green, borderRadius: "999px", transition: "width 0.5s linear, background-color 0.3s ease" }} />
         </div>
       </aside>
 
       <button
+        className="focus-fullscreen-btn"
         onClick={() => void handleToggleFullscreen()}
         style={{
           position: "fixed",
@@ -688,6 +751,7 @@ function FocusTimerPage() {
 
       {(showTaskPicker || exitIntent || result) && (
         <div
+          className="focus-modal-overlay"
           style={{
             position: "fixed",
             inset: 0,
@@ -701,6 +765,7 @@ function FocusTimerPage() {
         >
           {showTaskPicker && !session && !result && (
             <div
+              className="focus-modal-card"
               style={{
                 width: "min(520px, 100%)",
                 borderRadius: "12px",
@@ -841,6 +906,7 @@ function FocusTimerPage() {
 
           {exitIntent && session && (
             <div
+              className="focus-modal-card"
               style={{
                 width: "min(520px, 100%)",
                 borderRadius: "12px",
@@ -868,7 +934,7 @@ function FocusTimerPage() {
                 </button>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px", marginBottom: "14px" }}>
+              <div className="focus-exit-grid" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px", marginBottom: "14px" }}>
                 {exitReasons.map((reason) => (
                   <button
                     key={reason}

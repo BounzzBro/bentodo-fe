@@ -282,9 +282,24 @@ export default function CreateTemplateModal({
           from { opacity: 0; transform: translateY(14px) scale(0.985); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
+        @media (max-width: 560px) {
+          .tmpl-modal-card {
+            padding: 18px 16px !important;
+          }
+          .tmpl-visibility-grid {
+            grid-template-columns: 1fr !important;
+          }
+          .tmpl-modal-actions {
+            flex-direction: column-reverse;
+          }
+          .tmpl-modal-actions button {
+            width: 100% !important;
+          }
+        }
       `}</style>
 
       <div
+        className="tmpl-modal-card"
         style={{
           width: "100%",
           maxWidth: "640px",
@@ -625,7 +640,7 @@ export default function CreateTemplateModal({
         </div>
 
         {mode === "user" ? (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "26px" }}>
+          <div className="tmpl-visibility-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "26px" }}>
             {([
               {
                 value: "public" as const,
@@ -756,7 +771,7 @@ export default function CreateTemplateModal({
           </div>
         )}
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+        <div className="tmpl-modal-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>
           <button
             type="button"
             onClick={onClose}
